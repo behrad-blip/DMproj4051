@@ -1,7 +1,7 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from .routing import Adjacency
+from .routing import Adjacency, dijkstra, has_loop, k_shortest_paths, path_time
 
 
 @dataclass(frozen=True)
@@ -18,8 +18,19 @@ class Comparison:
 
 
 def compare(g: Adjacency, path: Sequence[int], timestamps: Sequence[int], k: int = 10) -> Comparison:
-    # TODO: Require one timestamp per station and use the same graph as verification.
-    # TODO: Compute D, D*, delta, D/D* (undefined at D*=0), A and the signed residual A-D.
-    # TODO: Find the exact path in the first k simple paths. Use None for unavailable ranks.
-    # TODO: Preserve loop information independently of D and rank. A zero delta denotes optimality.
-    raise NotImplementedError
+    if len(path) != len(timestamps) or not path:
+        raise ValueError("Expected one timestamp per station")
+    distance = path_time(g, path)
+    shortest = dijkstra(g, path[0], path[-1])
+    if shortest is None:
+        raise ValueError("Destination is unreachable")
+    best, best_path = shortest
+    elapsed = timestamps[-1] - timestamps[0]
+    rank = None
+    for i, (_, candidate) in enumerate(k_shortest_paths(g, path[0], path[-1], k), 1):
+        if tuple(candidate) == tuple(path):
+            rank = i
+            break
+    return Comparison(distance, best, tuple(best_path), distance - best,
+                      distance / best if best else None, rank, elapsed,
+                      elapsed - distance, has_loop(path))
